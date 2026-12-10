@@ -51,6 +51,15 @@ class ChatQueryData(BaseModel):
     processing_time_ms: int
 
 
+class CitationRef(BaseModel):
+    chunk_id: UUID
+    document_id: UUID
+    document_name: str
+    page_number: int
+    relevance_score: float
+    passage_number: int
+
+
 class ChatMessageData(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
@@ -58,7 +67,7 @@ class ChatMessageData(BaseModel):
     document_id: UUID | None = Field(validation_alias="doc_id")
     query: str
     answer: str
-    citations: list[Citation]
+    citations: list[CitationRef]
     processing_time_ms: int
     created_at: datetime
 

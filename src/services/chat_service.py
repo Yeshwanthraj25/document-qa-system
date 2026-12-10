@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid import UUID
 import time
+import re
 from src.services.document_service import get_document_with_chunk_count,embed_texts
 from src.utils.exceptions.custom_exceptions import AppError,ServiceError
 from src.utils.exceptions.error_codes import ErrorCode
@@ -55,6 +56,12 @@ async def query_document(session: AsyncSession, request: ChatQueryRequest) -> Ch
             if is_refusal(response):
                 response = REFUSAL
                 citations = []
+            else:
+                citations = [
+                    citation
+                    for citation in citations
+                    if re.search(rf"(?<!\d)\[{citation.passage_number}\](?!\d)", response)
+                ]
 
         processing_time_ms = int((time.perf_counter() - started_at) * 1000)
         message_id = None
