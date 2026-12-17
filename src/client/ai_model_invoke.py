@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 
 import httpx
@@ -112,47 +113,107 @@ def build_messages(question: str, chunks: list[str]) -> list[dict]:
             {"role": "user", "content": user_content}]
 
 
+def _read_answer(body: dict) -> str:
+    result = body["result"]
+    answer = result.get("response")
+    if answer is None or answer == "":
+        answer = result["choices"][0]["message"]["content"]
+    if isinstance(answer, dict):
+        answer = json.dumps(answer, ensure_ascii=False)
+    if not isinstance(answer, str):
+        raise TypeError("Language model response must be text or a JSON object")
+    return answer.strip()
+
+
 async def generate_answer(question: str, chunks: list[str]) -> str:
+    return await _complete_messages(
+        build_messages(question, chunks),
+        max_tokens=settings.LLM_MAX_TOKENS,
+        temperature=settings.LLM_TEMPERATURE,
+    )
+
+
+async def complete(
+    system: str,
+    user: str,
+    max_tokens: int = 600,
+    temperature: float | None = None,
+) -> str:
+    """Run a caller-provided system and user prompt through Cloudflare Workers AI."""
+    return await _complete_messages(
+        [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+        max_tokens=max_tokens,
+        temperature=settings.LLM_TEMPERATURE if temperature is None else temperature,
+    )
+
+
+async def _complete_messages(
+    messages: list[dict],
+    max_tokens: int,
+    temperature: float,
+) -> str:
     if not settings.CLOUDFLARE_ACCOUNT_ID or not settings.CLOUDFLARE_API_TOKEN:
         raise ClientError(
             ErrorCode.LLM_FAILED, "Language model is not configured")
- 
-    payload = {"messages": build_messages(question, chunks),
-                  "max_tokens": settings.LLM_MAX_TOKENS, "temperature": settings.LLM_TEMPERATURE}
-    last_error = None
+
+    payload = {
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+    }
+    last_error: Exception | None = None
+    response: httpx.Response | None = None
     async with httpx.AsyncClient(timeout=30.0) as client:
         for attempt in range(settings.MAX_RETRIES):
-                try:
-                    response = await client.post(
-                                    _api_url(),
-                                    headers={"Authorization": f"Bearer {settings.CLOUDFLARE_API_TOKEN}"},
-                                    json= payload,
-                                )            
-                except httpx.TransportError as exc:
-                    last_error = exc
+            try:
+                response = await client.post(
+                    _api_url(),
+                    headers={"Authorization": f"Bearer {settings.CLOUDFLARE_API_TOKEN}"},
+                    json=payload,
+                )
+            except httpx.TransportError as exc:
+                last_error = exc
+                if attempt < settings.MAX_RETRIES - 1:
                     await asyncio.sleep(2 ** attempt)
-                    continue
-                if response.status_code in settings.RETRYABLE_STATUS:
-                    await asyncio.sleep(2 ** attempt)
-                    continue
-        
-                if response.status_code != 200:
-                            raise ClientError(ErrorCode.LLM_FAILED, f"Language model request failed ({response.status_code})")
-        try:
-            body = response.json()
-            result = body["result"]
-            answer = result.get("response") or result["choices"][0]["message"]["content"]
-            answer = answer.strip()
-        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
-                raise ClientError(ErrorCode.LLM_FAILED, "Unexpected language model response") from exc
-        if not body.get("success") or not answer:
-             raise ClientError(ErrorCode.LLM_FAILED, "Unexpected language model response")
+                continue
 
-        usage = result.get("usage") or {}
-        logger.info(
-            "LLM call: %s neurons, %s total tokens",
-            usage.get("neurons"),
-            usage.get("total_tokens"),
-        )  
-        return answer
-    raise ClientError(ErrorCode.LLM_FAILED, "Language model unavailable after retries") from last_error
+            if response.status_code in settings.RETRYABLE_STATUS:
+                last_error = ClientError(
+                    ErrorCode.LLM_FAILED,
+                    f"Language model request failed ({response.status_code})",
+                )
+                if attempt < settings.MAX_RETRIES - 1:
+                    await asyncio.sleep(2 ** attempt)
+                continue
+
+            if response.status_code != 200:
+                raise ClientError(
+                    ErrorCode.LLM_FAILED,
+                    f"Language model request failed ({response.status_code})",
+                )
+            break
+
+    if response is None or response.status_code in settings.RETRYABLE_STATUS:
+        raise ClientError(
+            ErrorCode.LLM_FAILED, "Language model unavailable after retries"
+        ) from last_error
+
+    try:
+        body = response.json()
+        result = body["result"]
+        answer = _read_answer(body)
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+        raise ClientError(ErrorCode.LLM_FAILED, "Unexpected language model response") from exc
+    if not body.get("success") or not answer:
+        raise ClientError(ErrorCode.LLM_FAILED, "Unexpected language model response")
+
+    usage = result.get("usage") or {}
+    logger.info(
+        "LLM call: %s neurons, %s total tokens",
+        usage.get("neurons"),
+        usage.get("total_tokens"),
+    )
+    return answer

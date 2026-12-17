@@ -1,8 +1,8 @@
 openapi: 3.0.0
 info:
-  title: RAG Job Assistant API
+  title: Document Question Answering API
   description: |
-    Document Q&A system with citations using RAG (Retrieval-Augmented Generation).
+    Document question answering with citations using RAG (Retrieval-Augmented Generation).
     
     This API handles document ingestion, chunking, embedding generation, retrieval, 
     and question-answering with source citations.
@@ -10,9 +10,6 @@ info:
   contact:
     name: RAG Job Assistant Team
     email: support@rag-job-assistant.com
-  license:
-    name: MIT
-    url: https://opensource.org/licenses/MIT
 
 servers:
   - url: http://localhost:8000
@@ -27,8 +24,158 @@ tags:
     description: Document management (upload, list, delete)
   - name: Chat
     description: Chat and Q&A operations
+  - name: Jobs
+    description: Scrape, extract, and browse job posts
 
 paths:
+  /api/v1/jobs/scrape:
+    post:
+      tags:
+        - Jobs
+      summary: Scrape and process job posts
+      description: Fetch job posts, retry recent unfinished posts, apply the title filter, extract passing posts, and save their results.
+      operationId: scrape_jobs
+      parameters:
+        - name: max_pages
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+          description: Optional page cap for this run; the configured global cap still applies.
+      responses:
+        '200':
+          description: Scrape run completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: Job scrape completed
+                  data:
+                    type: object
+                    properties:
+                      pages_fetched:
+                        type: integer
+                      posts_seen:
+                        type: integer
+                      inserted:
+                        type: integer
+                      duplicates:
+                        type: integer
+                      pending_reprocessed:
+                        type: integer
+                      rejected_title:
+                        type: integer
+                      extraction_failed:
+                        type: integer
+                      matched:
+                        type: integer
+                      rejected_rules:
+                        type: integer
+                      stopped_at_existing:
+                        type: boolean
+        '502':
+          description: Job source or language model unavailable
+
+  /api/v1/jobs/notify:
+    post:
+      tags:
+        - Jobs
+        summary: Send Telegram alerts for pending matched jobs
+      operationId: notify_pending_jobs
+      responses:
+        '200':
+          description: Pending job alert count
+        '502':
+            description: Telegram delivery failed
+
+  /api/v1/jobs/extract:
+    post:
+      tags:
+        - Jobs
+      summary: Extract details from one job post
+      operationId: extract_job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - title
+                - text
+              properties:
+                title:
+                  type: string
+                  maxLength: 500
+                text:
+                  type: string
+                  maxLength: 4000
+      responses:
+        '200':
+          description: Structured job extraction
+        '502':
+          description: Extraction failed
+
+  /api/v1/jobs:
+    get:
+      tags:
+        - Jobs
+      summary: List stored job posts
+      operationId: list_job_posts
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [new, rejected_title, extraction_failed, rejected_rules, matched]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Paginated stored jobs
+
+  /api/v1/jobs/{source_id}:
+    get:
+      tags:
+        - Jobs
+      summary: Get a stored job post
+      operationId: get_job_post
+      parameters:
+        - name: source_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Stored job post
+        '404':
+          description: Job post not found
+
   /api/v1/health:
     get:
       tags:
@@ -59,7 +206,7 @@ paths:
       tags:
         - Documents
       summary: Upload a document
-      description: Upload a PDF document for RAG processing
+      description: Upload a PDF, TXT, or Markdown (.md) document for RAG processing
       operationId: upload_document
       requestBody:
         required: true
@@ -71,7 +218,7 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: PDF file to upload
+                  description: PDF, UTF-8 TXT, or UTF-8 Markdown (.md) file to upload
               required:
                 - file
       responses:

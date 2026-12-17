@@ -18,6 +18,23 @@ class Settings(BaseSettings):
     LLM_TEMPERATURE: float = 0.0
     MIN_RELEVANCE_SCORE:float = 0.45
     CHUNKING_STRATEGY: Literal["fixed", "recursive"] = "recursive"
+    JOBS_BASE_URL:str = "https://jobviareferral.com"
+    JOBS_CATEGORY_ID: int = 4
+    JOBS_PER_PAGE: int = 20
+    JOBS_MAX_PAGES: int = 10
+    JOBS_PAGE_DELAY_SECONDS: float = 2.0
+    JOBS_TIMEOUT_SECONDS: int = 20
+    JOBS_MAX_TEXT_CHARS: int = 4000
+    MAX_ALLOWED_MIN_EXPERIENCE: int = 1
+    TARGET_CITIES: dict[str, list[str]] = {
+        "chennai": ["chennai"],
+        "bangalore": ["bangalore", "bengaluru"],
+        "hyderabad": ["hyderabad", "secunderabad"],
+    }
+    GRADUATION_YEAR: int | None = None
+    TELEGRAM_BOT_TOKEN: str = ""
+    TELEGRAM_CHAT_ID: str = ""
+    TELEGRAM_API_BASE_URL: str = "https://api.telegram.org"
     
    
     

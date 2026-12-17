@@ -8,3 +8,15 @@ class ChatQueryRequest(BaseModel):
     query: str = Field(min_length=1, max_length=1000)
     top_k: int = Field(default=3, ge=1, le=10)
 
+class RawJob(BaseModel):
+    """Move this to src/models/dto/ to match your layering."""
+    id: int
+    title: str
+    link: str
+    posted_at: datetime  # UTC
+    text: str
+
+
+class JobExtractionRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=500)
+    text: str = Field(min_length=1, max_length=4000)

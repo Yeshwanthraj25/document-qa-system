@@ -37,6 +37,10 @@ class ErrorCode(Enum):
     DATABASE_ERROR = (500, "A database error occurred")
     EMBEDDING_FAILED = (502, "Embedding service unavailable") 
     LLM_FAILED = (502, "Language model unavailable")
+    EXTRACTION_FAILED = (502, "Job extraction failed")
+    JOB_POST_NOT_FOUND = (404, "Job post not found")
+    JOB_SOURCE_FAILED = (502, "Job source is unavailable")
+    TELEGRAM_SEND_FAILED = (502, "Telegram notification failed")
 
     def __init__(self, http_status: int, message: str):
         self.http_status = http_status

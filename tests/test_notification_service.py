@@ -1,0 +1,84 @@
+from types import SimpleNamespace
+
+import pytest
+
+from src.services import notification_service
+from src.utils.exceptions.custom_exceptions import NotificationError
+from src.utils.exceptions.error_codes import ErrorCode
+
+
+def make_job(source_id):
+    return SimpleNamespace(
+        source_id=source_id,
+        title="Python Backend Developer",
+        link=f"https://example.test/{source_id}",
+        extraction={
+            "company": "Example",
+            "role_title": "Python Backend Developer",
+            "locations": ["Chennai"],
+            "min_experience_years": 0,
+            "max_experience_years": 2,
+            "apply_link": None,
+        },
+    )
+
+
+@pytest.mark.asyncio
+async def test_pending_alerts_are_marked_only_after_send(monkeypatch):
+    jobs = [make_job(10), make_job(11)]
+    sent_messages = []
+    marked = []
+
+    class FakeRepository:
+        def __init__(self, _session):
+            pass
+
+        async def list_pending_notification(self):
+            return jobs
+
+        async def mark_notified(self, source_id):
+            marked.append(source_id)
+
+    class FakeClient:
+        async def send_message(self, message):
+            sent_messages.append(message)
+            return f"SM{len(sent_messages)}"
+
+    monkeypatch.setattr(notification_service, "JobPostRepository", FakeRepository)
+    monkeypatch.setattr(notification_service, "TelegramBotClient", FakeClient)
+
+    result = await notification_service.send_pending_job_alerts(object())
+
+    assert result.pending == 2
+    assert result.sent == 2
+    assert marked == [10, 11]
+    assert "Python Backend Developer" in sent_messages[0]
+    assert "Chennai" in sent_messages[0]
+    assert "https://example.test/10" in sent_messages[0]
+
+
+@pytest.mark.asyncio
+async def test_failed_alert_is_not_marked_notified(monkeypatch):
+    jobs = [make_job(10)]
+    marked = []
+
+    class FakeRepository:
+        def __init__(self, _session):
+            pass
+
+        async def list_pending_notification(self):
+            return jobs
+
+        async def mark_notified(self, source_id):
+            marked.append(source_id)
+
+    class FakeClient:
+        async def send_message(self, _message):
+            raise NotificationError(ErrorCode.TELEGRAM_SEND_FAILED, "not delivered")
+
+    monkeypatch.setattr(notification_service, "JobPostRepository", FakeRepository)
+    monkeypatch.setattr(notification_service, "TelegramBotClient", FakeClient)
+
+    with pytest.raises(NotificationError):
+        await notification_service.send_pending_job_alerts(object())
+    assert marked == []

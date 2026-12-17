@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field,ConfigDict
 from uuid import UUID
 from datetime import datetime
-from typing import Optional
+from typing import Optional,Literal
 
 class APIResponse(BaseModel):
     status: str = Field(..., description="Response status: success or error")
@@ -75,3 +75,61 @@ class ChatMessageData(BaseModel):
 class ChatHistoryData(BaseModel):
     messages: list[ChatMessageData]
     pagination: Pagination
+
+class JobExtraction(BaseModel):
+    company: str | None = None
+    role_title: str | None = None
+    job_type: Literal["full_time", "internship", "both", "unknown"] = "unknown"
+    locations: list[str] = Field(default_factory=list)
+    min_experience_years: float | None = None
+    max_experience_years: float | None = None
+    eligible_batches: list[int] = Field(default_factory=list)
+    apply_link: str | None = None
+    apply_links: list[str] = Field(default_factory=list)
+    apply_emails: list[str] = Field(default_factory=list)
+    application_note: str | None = None
+    summary: str = ""
+
+
+class RuleDecision(BaseModel):
+    passed: bool
+    reasons: list[str]    # why it was rejected, e.g. "wrong_city:pune"
+    flags: list[str]
+
+
+class JobPostData(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    source_id: int
+    title: str
+    link: str
+    posted_at: datetime
+    text: str
+    scraped_at: datetime
+    extraction: JobExtraction | None = None
+    decision: RuleDecision | None = None
+    status: str
+    notified_at: datetime | None = None
+
+
+class JobPostListData(BaseModel):
+    jobs: list[JobPostData]
+    pagination: Pagination
+
+
+class JobScrapeSummary(BaseModel):
+    pages_fetched: int
+    posts_seen: int
+    inserted: int
+    duplicates: int
+    pending_reprocessed: int
+    rejected_title: int
+    extraction_failed: int
+    matched: int
+    rejected_rules: int
+    stopped_at_existing: bool
+
+
+class NotificationSummary(BaseModel):
+    pending: int
+    sent: int

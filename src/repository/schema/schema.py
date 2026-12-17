@@ -1,6 +1,8 @@
 from sqlalchemy.orm import relationship, declarative_base
-from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, func, UUID, Text, JSON
+from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, func, UUID, Text, JSON, CheckConstraint, Index
+from sqlalchemy.dialects.postgresql import JSONB
 from pgvector.sqlalchemy import Vector 
+from enum import StrEnum
 from uuid import uuid4
 
 Base = declarative_base()
@@ -77,4 +79,43 @@ class ErrorLog(Base):
     error_code = Column(String, nullable=False)
     created_at = Column(DateTime,default=func.now())
     status_code = Column(Integer, nullable=False)
+
+
+class JobPostStatus(StrEnum):
+    NEW = "new"
+    REJECTED_TITLE = "rejected_title"
+    EXTRACTION_FAILED = "extraction_failed"
+    REJECTED_RULES = "rejected_rules"
+    MATCHED = "matched"
+
+
+_JOB_POST_STATUS_VALUES = ", ".join(
+    f"'{status.value}'" for status in JobPostStatus
+)
+
+
+class JobPost(Base):
+    __tablename__ = "job_posts"
+
+    source_id = Column(Integer, primary_key=True, autoincrement=False)
+    title = Column(Text, nullable=False)
+    link = Column(Text, nullable=False)
+    posted_at = Column(DateTime(timezone=True), nullable=False)
+    text = Column(Text, nullable=False)
+    scraped_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    extraction = Column(JSONB, nullable=True)
+    decision = Column(JSONB, nullable=True)
+    status = Column(String(32), default=JobPostStatus.NEW.value,
+                    server_default=JobPostStatus.NEW.value, nullable=False)
+    notified_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            f"status IN ({_JOB_POST_STATUS_VALUES})",
+            name="ck_job_posts_status",
+        ),
+        Index("ix_job_posts_posted_at_desc", posted_at.desc()),
+        # The composite index covers status-only lookups and alert queries.
+        Index("ix_job_posts_status_notified_at", "status", "notified_at"),
+    )
         

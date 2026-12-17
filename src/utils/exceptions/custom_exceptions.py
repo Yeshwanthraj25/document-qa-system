@@ -21,4 +21,16 @@ class ServiceError(AppError):
 
 class ClientError(AppError): pass 
 
+class JobSourceError(Exception):
+    """Raised when fetching or parsing posts from the job source fails."""
 
+class ExtractionError(AppError):
+    """Raised when a job post cannot be extracted into the expected schema."""
+    pass
+
+class JobPostNotFoundError(AppError):
+    pass
+
+class NotificationError(AppError):
+    """Raised when a job notification cannot be sent."""
+    pass
