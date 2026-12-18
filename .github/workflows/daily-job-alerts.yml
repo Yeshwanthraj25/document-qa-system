@@ -2,8 +2,8 @@ name: Daily job alerts
 
 on:
   schedule:
+    # Temporary cron test: 08:00 UTC is 13:30 Asia/Kolkata.
     - cron: "0 8 * * *"
-      timezone: "Asia/Kolkata"
   workflow_dispatch:
 
 permissions:
