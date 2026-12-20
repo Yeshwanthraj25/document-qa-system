@@ -1,10 +1,23 @@
-from  sqlalchemy.ext.asyncio import create_async_engine,AsyncSession,async_sessionmaker
-from  src.settings import Settings
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-settings = Settings()
+from src.settings import settings
+
+def get_async_database_url():
+    """Translate PostgreSQL URL parameters to the asyncpg driver."""
+    url = make_url(settings.DB_URL)
+    if url.drivername in {"postgresql", "postgresql+asyncpg", "postgresql+psycopg"}:
+        query = dict(url.query)
+        sslmode = query.pop("sslmode", None)
+        if sslmode is not None:
+            query.setdefault("ssl", sslmode)
+        # asyncpg does not accept libpq's channel_binding URL parameter.
+        query.pop("channel_binding", None)
+        return url.set(drivername="postgresql+asyncpg", query=query)
+    return url
 
 engine = create_async_engine(
-     settings.DB_URL,
+    get_async_database_url(),
     echo=False,
     pool_pre_ping=True)
 

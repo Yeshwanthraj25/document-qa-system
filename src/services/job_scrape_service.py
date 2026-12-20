@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.client.job_client import JobSourceClient
 from src.client.fresheroffcampus_client import FresherOffCampusClient
+from src.client.freshersvoice_client import FreshersVoiceClient
 from src.models.dto.response_model import JobScrapeSummary, RuleDecision
 from src.repository.job_post_repository import JobPostRepository
 from src.repository.schema.schema import JobPostStatus
@@ -93,15 +94,18 @@ async def scrape_jobs(
             counts[status] += 1
             pending_reprocessed += 1
 
-        sources = [JobSourceClient(), FresherOffCampusClient()]
+        sources = [JobSourceClient(), FresherOffCampusClient(), FreshersVoiceClient()]
         for source in sources:
             stopped_for_source = False
-            seen_page_urls: set[str] = set()
+            seen_page_keys: set[tuple[str, int]] = set()
             async for page in source.iter_pages(after=after, max_pages=max_pages):
                 pages_fetched += 1
-                unique_page = [job for job in page if job.link not in seen_page_urls]
-                for job in unique_page:
-                    seen_page_urls.add(job.link)
+                unique_page = []
+                for job in page:
+                    key = (job.source, job.id)
+                    if key not in seen_page_keys:
+                        seen_page_keys.add(key)
+                        unique_page.append(job)
                 posts_seen += len(unique_page)
                 already_stored = await repository.existing_ids(unique_page)
                 duplicate_count += len(already_stored)
@@ -110,6 +114,9 @@ async def scrape_jobs(
                 for job in unique_page:
                     key = (job.source, job.id)
                     if key in already_stored:
+                        # City tables can be edited or reordered at any time.
+                        if isinstance(source, FreshersVoiceClient):
+                            continue
                         stopped_for_source = True
                         stopped_at_existing = True
                         break

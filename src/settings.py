@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     CHUNKING_STRATEGY: Literal["fixed", "recursive"] = "recursive"
     JOBS_BASE_URL:str = "https://jobviareferral.com"
     FRESHEROFFCAMPUS_BASE_URL: str = "https://www.fresheroffcampus.com"
+    FRESHERSVOICE_BASE_URL: str = "https://www.freshersvoice.com"
     JOBS_CATEGORY_ID: int = 4
     JOBS_PER_PAGE: int = 20
     JOBS_MAX_PAGES: int = 10

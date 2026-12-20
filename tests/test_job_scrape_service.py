@@ -74,6 +74,7 @@ async def test_scrape_processes_only_stage1_passes_and_stops_at_existing_id(monk
                 yield []
 
     monkeypatch.setattr(job_scrape_service, "FresherOffCampusClient", EmptySource)
+    monkeypatch.setattr(job_scrape_service, "FreshersVoiceClient", EmptySource)
     monkeypatch.setattr(job_scrape_service, "extract_job", fake_extract)
 
     result = await job_scrape_service.scrape_jobs(object(), max_pages=2)
