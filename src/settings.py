@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     MIN_RELEVANCE_SCORE:float = 0.45
     CHUNKING_STRATEGY: Literal["fixed", "recursive"] = "recursive"
     JOBS_BASE_URL:str = "https://jobviareferral.com"
+    FRESHEROFFCAMPUS_BASE_URL: str = "https://www.fresheroffcampus.com"
     JOBS_CATEGORY_ID: int = 4
     JOBS_PER_PAGE: int = 20
     JOBS_MAX_PAGES: int = 10

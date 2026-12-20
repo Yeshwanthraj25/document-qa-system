@@ -9,6 +9,7 @@ from src.utils.exceptions.error_codes import ErrorCode
 
 def make_job(source_id):
     return SimpleNamespace(
+        source="jobviareferral",
         source_id=source_id,
         title="Python Backend Developer",
         link=f"https://example.test/{source_id}",
@@ -36,7 +37,7 @@ async def test_pending_alerts_are_marked_only_after_send(monkeypatch):
         async def list_pending_notification(self):
             return jobs
 
-        async def mark_notified(self, source_id):
+        async def mark_notified(self, source_id, source):
             marked.append(source_id)
 
     class FakeClient:

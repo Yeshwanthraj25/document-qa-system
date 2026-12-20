@@ -38,14 +38,14 @@ async def test_scrape_processes_only_stage1_passes_and_stops_at_existing_id(monk
             assert limit == 100
             return []
 
-        async def existing_ids(self, ids):
-            return {99} if 99 in ids else set()
+        async def existing_ids(self, jobs):
+            return {(job.source, job.id) for job in jobs if job.id == 99}
 
         async def insert_new(self, jobs):
             inserted_batches.append([job.id for job in jobs])
-            return {job.id for job in jobs}
+            return {(job.source, job.id) for job in jobs}
 
-        async def save_result(self, source_id, status, extraction=None, decision=None):
+        async def save_result(self, source_id, status, extraction=None, decision=None, source=None):
             saved_results.append((source_id, status, extraction, decision))
 
     class FakeClient:
@@ -68,6 +68,12 @@ async def test_scrape_processes_only_stage1_passes_and_stops_at_existing_id(monk
 
     monkeypatch.setattr(job_scrape_service, "JobPostRepository", FakeRepository)
     monkeypatch.setattr(job_scrape_service, "JobSourceClient", FakeClient)
+    class EmptySource:
+        async def iter_pages(self, **kwargs):
+            if False:
+                yield []
+
+    monkeypatch.setattr(job_scrape_service, "FresherOffCampusClient", EmptySource)
     monkeypatch.setattr(job_scrape_service, "extract_job", fake_extract)
 
     result = await job_scrape_service.scrape_jobs(object(), max_pages=2)

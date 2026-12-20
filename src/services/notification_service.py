@@ -62,7 +62,7 @@ async def send_pending_job_alerts(session: AsyncSession) -> NotificationSummary:
     for job in pending:
         try:
             await client.send_message(_format_job_alert(job))
-            await repository.mark_notified(job.source_id)
+            await repository.mark_notified(job.source_id, job.source)
             sent += 1
         except NotificationError as exc:
             logger.error("Telegram alert failed for job %s: %s", job.source_id, exc)

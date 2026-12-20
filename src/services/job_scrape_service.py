@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.client.job_client import JobSourceClient
+from src.client.fresheroffcampus_client import FresherOffCampusClient
 from src.models.dto.response_model import JobScrapeSummary, RuleDecision
 from src.repository.job_post_repository import JobPostRepository
 from src.repository.schema.schema import JobPostStatus
@@ -27,6 +28,7 @@ async def _process_job(job, repository: JobPostRepository) -> JobPostStatus:
     source_id = getattr(job, "id", None)
     if source_id is None:
         source_id = job.source_id
+    source_name = getattr(job, "source", "jobviareferral")
 
     title_result = stage1_title_filter(job.title)
     if not title_result.passed:
@@ -38,6 +40,7 @@ async def _process_job(job, repository: JobPostRepository) -> JobPostStatus:
         await repository.save_result(
             source_id,
             JobPostStatus.REJECTED_TITLE,
+            source=source_name,
             decision=decision,
         )
         return JobPostStatus.REJECTED_TITLE
@@ -46,7 +49,7 @@ async def _process_job(job, repository: JobPostRepository) -> JobPostStatus:
         extraction = await extract_job(job.title, job.text)
     except (ExtractionError, ClientError) as exc:
         logger.warning("Job extraction failed for source id %s: %s", source_id, exc)
-        await repository.save_result(source_id, JobPostStatus.EXTRACTION_FAILED)
+        await repository.save_result(source_id, JobPostStatus.EXTRACTION_FAILED, source=source_name)
         return JobPostStatus.EXTRACTION_FAILED
 
     decision = evaluate_job(
@@ -56,7 +59,7 @@ async def _process_job(job, repository: JobPostRepository) -> JobPostStatus:
         max_min_experience=settings.MAX_ALLOWED_MIN_EXPERIENCE,
     )
     status = JobPostStatus.MATCHED if decision.passed else JobPostStatus.REJECTED_RULES
-    await repository.save_result(source_id, status, extraction, decision)
+    await repository.save_result(source_id, status, extraction, decision, source=source_name)
     return status
 
 
@@ -90,40 +93,38 @@ async def scrape_jobs(
             counts[status] += 1
             pending_reprocessed += 1
 
-        source = JobSourceClient()
-        async for page in source.iter_pages(after=after, max_pages=max_pages):
-            pages_fetched += 1
-            posts_seen += len(page)
-            ids = [job.id for job in page]
-            already_stored = await repository.existing_ids(ids)
-            duplicate_count += len(already_stored)
+        sources = [JobSourceClient(), FresherOffCampusClient()]
+        for source in sources:
+            stopped_for_source = False
+            seen_page_urls: set[str] = set()
+            async for page in source.iter_pages(after=after, max_pages=max_pages):
+                pages_fetched += 1
+                unique_page = [job for job in page if job.link not in seen_page_urls]
+                for job in unique_page:
+                    seen_page_urls.add(job.link)
+                posts_seen += len(unique_page)
+                already_stored = await repository.existing_ids(unique_page)
+                duplicate_count += len(already_stored)
 
-            fresh_page: list = []
-            for job in page:
-                if job.id in already_stored:
-                    stopped_at_existing = True
+                fresh_page: list = []
+                for job in unique_page:
+                    key = (job.source, job.id)
+                    if key in already_stored:
+                        stopped_for_source = True
+                        stopped_at_existing = True
+                        break
+                    fresh_page.append(job)
+
+                inserted_keys = await repository.insert_new(fresh_page)
+                inserted_count += len(inserted_keys)
+                duplicate_count += len(fresh_page) - len(inserted_keys)
+                for job in fresh_page:
+                    if (job.source, job.id) not in inserted_keys:
+                        continue
+                    status = await _process_job(job, repository)
+                    counts[status] += 1
+                if stopped_for_source:
                     break
-                fresh_page.append(job)
-
-            if not fresh_page:
-                if stopped_at_existing:
-                    break
-                continue
-
-            inserted_ids = await repository.insert_new(fresh_page)
-            inserted_count += len(inserted_ids)
-            duplicate_count += len(fresh_page) - len(inserted_ids)
-
-            processed_ids: set[int] = set()
-            for job in fresh_page:
-                if job.id not in inserted_ids or job.id in processed_ids:
-                    continue
-                processed_ids.add(job.id)
-                status = await _process_job(job, repository)
-                counts[status] += 1
-
-            if stopped_at_existing:
-                break
     except JobSourceError as exc:
         raise ServiceError(ErrorCode.JOB_SOURCE_FAILED, str(exc)) from exc
     except AppError:

@@ -1,9 +1,6 @@
 name: Daily job alerts
 
 on:
-  schedule:
-    # Temporary cron test: 12:25 UTC is 17:55 Asia/Kolkata.
-    - cron: "25 12 * * *"
   workflow_dispatch:
 
 permissions:

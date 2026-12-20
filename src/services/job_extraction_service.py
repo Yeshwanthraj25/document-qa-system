@@ -88,9 +88,9 @@ async def list_job_posts(
         raise ServiceError(ErrorCode.INTERNAL_ERROR, "Failed to list job posts") from exc
 
 
-async def get_job_post(session: AsyncSession, source_id: int) -> JobPostData:
+async def get_job_post(session: AsyncSession, source_id: int, source: str = "jobviareferral") -> JobPostData:
     try:
-        job = await JobPostRepository(session).get_by_id(source_id)
+        job = await JobPostRepository(session).get_by_id(source_id, source)
         if job is None:
             raise JobPostNotFoundError(
                 ErrorCode.JOB_POST_NOT_FOUND,

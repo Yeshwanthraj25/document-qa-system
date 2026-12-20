@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +16,7 @@ class JobPostRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def insert_new(self, jobs: list[RawJob]) -> set[int]:
+    async def insert_new(self, jobs: list[RawJob]) -> set[tuple[str, int]]:
         if not jobs:
             return set()
 
@@ -26,6 +26,7 @@ class JobPostRepository:
                 [
                     {
                         "source_id": job.id,
+                        "source": job.source,
                         "title": job.title,
                         "link": job.link,
                         "posted_at": job.posted_at,
@@ -34,24 +35,27 @@ class JobPostRepository:
                     for job in jobs
                 ]
             )
-            .on_conflict_do_nothing(index_elements=[JobPost.source_id])
-            .returning(JobPost.source_id)
+            .on_conflict_do_nothing(index_elements=[JobPost.source, JobPost.source_id])
+            .returning(JobPost.source, JobPost.source_id)
         )
         try:
-            inserted_ids = set((await self.session.execute(statement)).scalars().all())
+            inserted_ids = set((await self.session.execute(statement)).tuples().all())
             await self.session.commit()
             return inserted_ids
         except SQLAlchemyError as exc:
             await self.session.rollback()
             raise RepositoryError(ErrorCode.DATABASE_ERROR, "Failed to insert job posts") from exc
 
-    async def existing_ids(self, ids: list[int]) -> set[int]:
-        if not ids:
+    async def existing_ids(self, jobs: list[RawJob]) -> set[tuple[str, int]]:
+        if not jobs:
             return set()
 
-        statement = select(JobPost.source_id).where(JobPost.source_id.in_(ids))
+        keys = [(job.source, job.id) for job in jobs]
+        statement = select(JobPost.source, JobPost.source_id).where(
+            or_(*[and_(JobPost.source == source, JobPost.source_id == source_id) for source, source_id in keys])
+        )
         try:
-            return set((await self.session.execute(statement)).scalars().all())
+            return set((await self.session.execute(statement)).tuples().all())
         except SQLAlchemyError as exc:
             await self.session.rollback()
             raise RepositoryError(ErrorCode.DATABASE_ERROR, "Failed to find existing job posts") from exc
@@ -62,6 +66,7 @@ class JobPostRepository:
         status: JobPostStatus,
         extraction: JobExtraction | None = None,
         decision: RuleDecision | None = None,
+        source: str = "jobviareferral",
     ) -> None:
         """Save the status and supplied payloads; omitted payloads remain unchanged."""
         values = {"status": status.value}
@@ -69,7 +74,7 @@ class JobPostRepository:
             values["extraction"] = extraction.model_dump(mode="json")
         if decision is not None:
             values["decision"] = decision.model_dump(mode="json")
-        statement = update(JobPost).where(JobPost.source_id == source_id).values(**values)
+        statement = update(JobPost).where(JobPost.source == source, JobPost.source_id == source_id).values(**values)
         try:
             result = await self.session.execute(statement)
             if result.rowcount == 0:
@@ -131,18 +136,18 @@ class JobPostRepository:
             await self.session.rollback()
             raise RepositoryError(ErrorCode.DATABASE_ERROR, "Failed to list jobs by status") from exc
 
-    async def get_by_id(self, source_id: int) -> JobPost | None:
-        statement = select(JobPost).where(JobPost.source_id == source_id)
+    async def get_by_id(self, source_id: int, source: str = "jobviareferral") -> JobPost | None:
+        statement = select(JobPost).where(JobPost.source == source, JobPost.source_id == source_id)
         try:
             return (await self.session.execute(statement)).scalar_one_or_none()
         except SQLAlchemyError as exc:
             await self.session.rollback()
             raise RepositoryError(ErrorCode.DATABASE_ERROR, "Failed to get job post") from exc
 
-    async def mark_notified(self, source_id: int) -> None:
+    async def mark_notified(self, source_id: int, source: str = "jobviareferral") -> None:
         statement = (
             update(JobPost)
-            .where(JobPost.source_id == source_id, JobPost.notified_at.is_(None))
+            .where(JobPost.source == source, JobPost.source_id == source_id, JobPost.notified_at.is_(None))
             .values(notified_at=func.now())
             .returning(JobPost.source_id)
         )
@@ -150,7 +155,7 @@ class JobPostRepository:
             updated_id = (await self.session.execute(statement)).scalar_one_or_none()
             if updated_id is None:
                 exists = await self.session.scalar(
-                    select(JobPost.source_id).where(JobPost.source_id == source_id)
+                    select(JobPost.source_id).where(JobPost.source == source, JobPost.source_id == source_id)
                 )
                 if exists is None:
                     await self.session.rollback()

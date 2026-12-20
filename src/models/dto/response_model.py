@@ -100,6 +100,7 @@ class RuleDecision(BaseModel):
 class JobPostData(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    source: str
     source_id: int
     title: str
     link: str

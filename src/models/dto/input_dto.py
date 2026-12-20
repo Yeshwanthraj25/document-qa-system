@@ -11,6 +11,7 @@ class ChatQueryRequest(BaseModel):
 class RawJob(BaseModel):
     """Move this to src/models/dto/ to match your layering."""
     id: int
+    source: str = "jobviareferral"
     title: str
     link: str
     posted_at: datetime  # UTC

@@ -1,5 +1,5 @@
 from sqlalchemy.orm import relationship, declarative_base
-from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, func, UUID, Text, JSON, CheckConstraint, Index
+from sqlalchemy import Column, String, Integer, BigInteger, DateTime, ForeignKey, func, UUID, Text, JSON, CheckConstraint, Index
 from sqlalchemy.dialects.postgresql import JSONB
 from pgvector.sqlalchemy import Vector 
 from enum import StrEnum
@@ -97,7 +97,8 @@ _JOB_POST_STATUS_VALUES = ", ".join(
 class JobPost(Base):
     __tablename__ = "job_posts"
 
-    source_id = Column(Integer, primary_key=True, autoincrement=False)
+    source = Column(String(64), primary_key=True, default="jobviareferral", nullable=False)
+    source_id = Column(BigInteger, primary_key=True, autoincrement=False)
     title = Column(Text, nullable=False)
     link = Column(Text, nullable=False)
     posted_at = Column(DateTime(timezone=True), nullable=False)

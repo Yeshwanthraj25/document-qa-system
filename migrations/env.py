@@ -2,6 +2,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
+from sqlalchemy.engine import make_url
 
 from src.repository.schema.schema import Base
 from src.settings import settings
@@ -16,7 +17,11 @@ target_metadata = Base.metadata
 
 def get_sync_url() -> str:
     """Alembic needs a sync driver, so swap the app's asyncpg driver for psycopg."""
-    return settings.DB_URL.replace("+asyncpg", "+psycopg")
+    url = make_url(settings.DB_URL).set(drivername="postgresql+psycopg")
+    query = dict(url.query)
+    if "ssl" in query:
+        query["sslmode"] = query.pop("ssl")
+    return url.set(query=query).render_as_string(hide_password=False).replace("%", "%%")
 
 
 def run_migrations_offline() -> None:

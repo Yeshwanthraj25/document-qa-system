@@ -87,9 +87,10 @@ async def list_job_posts_route(
 async def get_job_post_route(
     request: Request,
     source_id: int,
+    source: str = Query(default="jobviareferral", min_length=1, max_length=64),
     session: AsyncSession = Depends(get_db),
 ):
-    data = await get_job_post(session, source_id)
+    data = await get_job_post(session, source_id, source)
     return build_response(
         request,
         200,
