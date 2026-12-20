@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.client.job_client import JobSourceClient
 from src.client.fresheroffcampus_client import FresherOffCampusClient
 from src.client.freshersvoice_client import FreshersVoiceClient
+from src.client.findmyjobss_client import FindMyJobssClient
 from src.models.dto.response_model import JobScrapeSummary, RuleDecision
 from src.repository.job_post_repository import JobPostRepository
 from src.repository.schema.schema import JobPostStatus
@@ -94,7 +95,7 @@ async def scrape_jobs(
             counts[status] += 1
             pending_reprocessed += 1
 
-        sources = [JobSourceClient(), FresherOffCampusClient(), FreshersVoiceClient()]
+        sources = [JobSourceClient(), FresherOffCampusClient(), FreshersVoiceClient(), FindMyJobssClient()]
         for source in sources:
             stopped_for_source = False
             seen_page_keys: set[tuple[str, int]] = set()
@@ -115,7 +116,7 @@ async def scrape_jobs(
                     key = (job.source, job.id)
                     if key in already_stored:
                         # City tables can be edited or reordered at any time.
-                        if isinstance(source, FreshersVoiceClient):
+                        if isinstance(source, FreshersVoiceClient) or not getattr(source, "stop_at_existing", True):
                             continue
                         stopped_for_source = True
                         stopped_at_existing = True
