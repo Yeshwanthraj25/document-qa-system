@@ -89,8 +89,8 @@ apply_link:
 - Return one primary application URL only if an actual destination URL is stated; otherwise use null. Never return instructions like "submit your CV" as a link.
 
 apply_links:
-- Return every actual URL that the post identifies as an application destination, including Google Forms and company application pages. The post text may include a list labeled "Links found in the source post" with anchor labels and destinations; use the destination URLs, not the label text.
-- Exclude unrelated social media, company homepages, and the job-post source link unless explicitly used to apply. Use [] if no application URL is stated.
+  - Return every actual URL that the post identifies as an application destination, including Google Forms and company application pages. The post text may include a list labeled "Links found in the source post" with anchor labels and destinations; use the destination URLs, not the label text.
+- Exclude social channels such as WhatsApp, Telegram and Instagram, company homepages, and the job-post source link unless explicitly used to apply. Use [] if no application URL is stated.
 
 apply_emails:
 - Return email addresses the post asks applicants to use to apply or send a CV. Use [] if none.

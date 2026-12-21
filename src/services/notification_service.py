@@ -1,4 +1,5 @@
 import logging
+from urllib.parse import urlparse
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +10,19 @@ from src.utils.exceptions.custom_exceptions import NotificationError
 from src.utils.exceptions.error_codes import ErrorCode
 
 logger = logging.getLogger(__name__)
+
+_SOCIAL_HOSTS = ("whatsapp.com", "wa.me", "telegram.me", "t.me", "instagram.com", "facebook.com", "linkedin.com", "twitter.com", "x.com")
+
+
+def _is_application_url(value: str) -> bool:
+    try:
+        url = urlparse(value)
+        host = (url.hostname or "").lower()
+        return url.scheme in {"http", "https"} and bool(host) and not any(
+            host == social or host.endswith("." + social) for social in _SOCIAL_HOSTS
+        )
+    except ValueError:
+        return False
 
 
 def _format_job_alert(job) -> str:
@@ -30,19 +44,17 @@ def _format_job_alert(job) -> str:
         minimum_text = "0" if minimum == 0 else f"{minimum:g}"
         experience_text = f"{minimum_text}–{maximum:g} years"
 
-    apply_link = extraction.get("apply_link") or job.link
-    apply_links = list(extraction.get("apply_links") or [])
-    if extraction.get("apply_link") and extraction["apply_link"] not in apply_links:
-        apply_links.insert(0, extraction["apply_link"])
+    candidates = [extraction.get("apply_link"), *(extraction.get("apply_links") or [])]
+    apply_links = list(dict.fromkeys(url for url in candidates if isinstance(url, str) and _is_application_url(url)))
 
     message = (
-        f"{title}\n{company}\n{location_text}\n{experience_text}\n"
+        f"Role: {title}\nCompany: {company}\nLocation: {location_text}\nExperience: {experience_text}\n"
         f"Job post: {job.link}"
     )
     if apply_links:
-        message += "\nApplication links:\n" + "\n".join(f"- {url}" for url in apply_links)
-    else:
-        message += f"\nApply: {apply_link}"
+        message += f"\nApply: {apply_links[0]}"
+    elif not extraction.get("apply_emails"):
+        message += f"\nApply: {job.link}"
 
     apply_emails = extraction.get("apply_emails") or []
     if apply_emails:

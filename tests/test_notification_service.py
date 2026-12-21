@@ -24,6 +24,27 @@ def make_job(source_id):
     )
 
 
+def test_alert_labels_and_filters_social_links():
+    job = make_job(10)
+    job.extraction.update(
+        apply_link="https://www.pepsicojobs.com/main/jobs/450745",
+        apply_links=[
+            "https://www.whatsapp.com/channel/example",
+            "https://telegram.me/example",
+            "https://www.instagram.com/example",
+        ],
+    )
+    message = notification_service._format_job_alert(job)
+    assert "Role: Python Backend Developer" in message
+    assert "Company: Example" in message
+    assert "Location: Chennai" in message
+    assert "Experience: 0–2 years" in message
+    assert "Apply: https://www.pepsicojobs.com/main/jobs/450745" in message
+    assert "whatsapp.com" not in message
+    assert "telegram.me" not in message
+    assert "instagram.com" not in message
+
+
 @pytest.mark.asyncio
 async def test_pending_alerts_are_marked_only_after_send(monkeypatch):
     jobs = [make_job(10), make_job(11)]
