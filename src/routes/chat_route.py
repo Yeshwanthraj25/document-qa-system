@@ -4,11 +4,11 @@ from fastapi import APIRouter,Request,Depends
 from src.utils.error_handler import handle_errors
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.repository.database import get_db
 from src.models.dto.response_model import APIResponse
-from src.services.chat_service import get_chat_history, query_document
+from src.services.chat_service import get_chat_history
 from src.utils.helper import build_response
 
 router = APIRouter(prefix="/api/v1/chat", tags=["Chat"])

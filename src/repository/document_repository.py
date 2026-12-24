@@ -5,7 +5,7 @@ from src.utils.exceptions.custom_exceptions import RepositoryError
 from src.utils.exceptions.error_codes import ErrorCode
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy import delete, func, select
-from src.repository.schema.schema import ChatMessage, Chunk, Document, Embedding
+from src.repository.schema.schema import ChatMessage, Embedding
 from uuid import uuid4
 
 async def create_document_with_chunks(

@@ -1,11 +1,9 @@
 import logging
 from contextlib import asynccontextmanager
 from uuid import uuid4
-
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-
 from src.repository.database import engine
 from src.routes.document import router as documents_router 
 from src.routes.document import router as health_router

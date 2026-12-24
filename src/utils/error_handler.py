@@ -1,9 +1,7 @@
 import logging
 from functools import wraps
-
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
-
 from src.utils.error_logger import write_error_log
 from src.utils.exceptions.custom_exceptions import AppError
 from src.utils.exceptions.error_codes import ErrorCode

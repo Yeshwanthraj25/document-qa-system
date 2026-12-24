@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import logging
 import re
@@ -10,6 +9,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from src.models.dto.input_dto import RawJob
+from src.utils.job_pagination import iter_page_numbers
 from src.settings import settings
 from src.utils.exceptions.custom_exceptions import JobSourceError
 
@@ -17,8 +17,8 @@ logger = logging.getLogger(__name__)
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
-def parse_listings(html: str, base_url: str) -> list[RawJob]:
-    """Read listing titles, dates and links without copying article text."""
+def parse_listings(html: str, base_url: str) -> tuple[list[RawJob], bool]:
+    """Read listing metadata and the next-page flag from the same HTML."""
     soup = BeautifulSoup(html, "html.parser")
     jobs = []
     for article in soup.select("article.post"):
@@ -49,7 +49,7 @@ def parse_listings(html: str, base_url: str) -> list[RawJob]:
             posted_at=published_at.astimezone(timezone.utc),
             text=title,
         ))
-    return jobs
+    return jobs, soup.select_one("a.next.page-numbers") is not None
 
 
 class FindMyJobssClient:
@@ -58,12 +58,12 @@ class FindMyJobssClient:
     source = "findmyjobss"
     stop_at_existing = False
 
-    async def iter_pages(self, after=None, max_pages: int | None = None) -> AsyncIterator[list[RawJob]]:
+    async def iter_pages(self, max_pages: int | None = None) -> AsyncIterator[list[RawJob]]:
         limit = settings.JOBS_MAX_PAGES if max_pages is None else min(max_pages, settings.JOBS_MAX_PAGES)
         base = settings.FINDMYJOBSS_BASE_URL.rstrip("/")
         headers = {"User-Agent": "personal-job-alerts/1.0"}
         async with httpx.AsyncClient(timeout=settings.JOBS_TIMEOUT_SECONDS, headers=headers, follow_redirects=True) as client:
-            for page in range(1, limit + 1):
+            async for page in iter_page_numbers(limit):
                 url = f"{base}/category/latest-jobs/" if page == 1 else f"{base}/category/latest-jobs/page/{page}/"
                 try:
                     response = await client.get(url)
@@ -72,12 +72,8 @@ class FindMyJobssClient:
                     response.raise_for_status()
                 except httpx.HTTPError as exc:
                     raise JobSourceError(f"Failed to fetch FindMyJobss page {page}: {exc}") from exc
-                jobs = parse_listings(response.text, base)
-                if after is not None:
-                    jobs = [job for job in jobs if job.posted_at >= after]
+                jobs, has_next_page = parse_listings(response.text, base)
                 if jobs:
                     yield jobs
-                if not BeautifulSoup(response.text, "html.parser").select_one("a.next.page-numbers"):
+                if not has_next_page:
                     return
-                if page < limit and settings.JOBS_PAGE_DELAY_SECONDS > 0:
-                    await asyncio.sleep(settings.JOBS_PAGE_DELAY_SECONDS)

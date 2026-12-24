@@ -10,12 +10,12 @@ def read_pdf(file_bytes: bytes) -> list[tuple[int, str]]:
     try:
         reader = PdfReader(io.BytesIO(file_bytes))
         if reader.is_encrypted :
-            raise InvalidDocumentError(ErrorCode.PDF_UNREADABLE)
+            raise InvalidDocumentError(ErrorCode.DOCUMENT_UNREADABLE)
         for page_number,page in enumerate(reader.pages,1):
             text = page.extract_text() or ""
             if not  text.strip():
                 continue
-            pages.append(page_number,text)
+            pages.append((page_number, text))
     except PdfReadError as exc:
         raise  InvalidDocumentError(ErrorCode.DOCUMENT_UNREADABLE) from exc
     if not pages:

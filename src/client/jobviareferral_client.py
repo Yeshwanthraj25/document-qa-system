@@ -1,6 +1,5 @@
 import html
 import logging
-import asyncio
 from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 
@@ -9,11 +8,13 @@ from bs4 import BeautifulSoup
 from src.settings import settings
 from src.utils.exceptions.custom_exceptions import JobSourceError
 from src.models.dto.input_dto import RawJob
+from src.utils.job_pagination import iter_page_numbers
 
 log = logging.getLogger(__name__)
 
 
-class JobSourceClient:
+class JobViaReferralClient:
+    source = "jobviareferral"
     """Fetches job posts from jobviareferral.com via the WordPress REST API."""
 
     def __init__(self):
@@ -27,7 +28,6 @@ class JobSourceClient:
 
     async def iter_pages(
         self,
-        after: datetime | None = None,
         max_pages: int | None = None,
     ) -> AsyncIterator[list[RawJob]]:
         """Yield posts page by page, newest first, within the configured cap."""
@@ -42,9 +42,6 @@ class JobSourceClient:
             "order": "desc",
             "_fields": "id,date_gmt,link,title,content",
         }
-        if after is not None:
-            params["after"] = after.astimezone(timezone.utc).isoformat(timespec="seconds")
-
         headers = {"User-Agent": "Mozilla/5.0 (personal job-search script)"}
 
         total_pages: int | None = None
@@ -53,7 +50,7 @@ class JobSourceClient:
             timeout=self.timeout,
             headers=headers,
         ) as client:
-            for page_number in range(1, page_limit + 1):
+            async for page_number in iter_page_numbers(page_limit):
                 params["page"] = page_number
                 try:
                     resp = await client.get(endpoint, params=params)
@@ -112,8 +109,6 @@ class JobSourceClient:
                 if page_number >= (total_pages or page_limit) or len(posts) < self.per_page:
                     return
 
-                if page_number < page_limit and self.page_delay_seconds > 0:
-                    await asyncio.sleep(self.page_delay_seconds)
 
     def _to_clean_job(self, post: dict) -> RawJob:
         title = html.unescape(post["title"]["rendered"]).strip()

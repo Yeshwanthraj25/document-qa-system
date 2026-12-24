@@ -72,21 +72,19 @@ The job endpoints are:
 
 Call `/scrape` and then `/notify` to try the flow manually in Swagger or Postman. The Telegram Bot API is free to use.
 
-### Schedule alerts daily on Windows
+### Schedule daily alerts
 
-The runner scrapes new posts, retries unfinished posts, sends pending matched jobs to Telegram, and writes rotating logs under `document-qa-system/logs/`. Test it manually from PowerShell:
+The runner scrapes posts, retries unfinished posts, sends pending matched jobs to Telegram, and writes rotating logs under `logs/`. Run it manually from the project directory with
 
 ```powershell
-& "Y:\Project\document qa\document-qa-system\run_daily_jobs.ps1"
+uv run python run_job_alerts.py
 ```
 
-To run it every day at 8:00 AM IST, open **Task Scheduler** → **Create Basic Task**. Choose a daily trigger at 8:00 AM. For the action, select **Start a program**:
+This may send pending Telegram alerts. The GitHub Actions workflow in `.github/workflows/daily-job-alerts.yml` runs the same runner on Ubuntu. It requires repository secrets `DB_URL`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_CHAT_ID`.
 
-- Program: `powershell.exe`
-- Arguments: `-NoProfile -ExecutionPolicy Bypass -File "Y:\Project\document qa\document-qa-system\run_daily_jobs.ps1"`
-- Start in: `Y:\Project\document qa\document-qa-system`
+Configure cron-job.org to send a POST request to the GitHub workflow dispatch API for your repository. The URL has the form `https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-job-alerts.yml/dispatches`. Set the `Authorization` header to `Bearer YOUR_GITHUB_TOKEN`, the `Accept` header to `application/vnd.github+json`, and `Content-Type` to `application/json`. Use `{"ref":"main"}` as the request body. Use a repository-scoped token with Actions read and write permission and keep it private.
 
-In the task properties, enable **Run task as soon as possible after a scheduled start is missed**. The PC must be on (or able to wake) at the scheduled time; this local Windows task cannot run while the PC is shut down.
+Choose the desired daily time in the cron job's timezone. For 10:00 AM IST, select Asia/Kolkata at 10:00 or use 04:30 UTC. A successful dispatch returns HTTP 204. Check the run in the repository's Actions tab to confirm the runner completed.
 
 ## Tests
 

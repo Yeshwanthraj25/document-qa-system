@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, File, Request, UploadFile, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.repository.database import get_db
 from src.models.dto.response_model import APIResponse
-from fastapi import Request
 from src.utils.helper import build_response
 from src.services.document_service import upload_document,get_document_service,list_documents_service,delete_document_service
 from src.utils.error_handler import handle_errors

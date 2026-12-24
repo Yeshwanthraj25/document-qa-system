@@ -48,7 +48,6 @@ async def write_error_log(
         chain = _exception_chain(exc)
         file_name, function_name = _origin(chain[-1])
 
-        # Class names only. str(exc) can contain SQL with document text.
         details = " <- ".join(type(e).__name__ for e in chain)
         if isinstance(exc, AppError) and exc.detail:
             details = f"{details} | {exc.detail}"

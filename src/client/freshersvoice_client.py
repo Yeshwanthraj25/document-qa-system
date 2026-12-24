@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import logging
 import re
@@ -10,12 +9,12 @@ import httpx
 from bs4 import BeautifulSoup
 
 from src.models.dto.input_dto import RawJob
+from src.utils.job_pagination import iter_page_numbers
 from src.settings import settings
 from src.utils.exceptions.custom_exceptions import JobSourceError
 
 logger = logging.getLogger(__name__)
 IST = timezone(timedelta(hours=5, minutes=30))
-CITIES = ("chennai", "bangalore", "hyderabad")
 
 
 def parse_deadline(value: str, published: date) -> date | None:
@@ -60,9 +59,9 @@ class FreshersVoiceClient:
     """Read the city tables and their linked articles."""
 
     source = "freshersvoice"
+    stop_at_existing = False
 
-    async def iter_pages(self, after=None, max_pages: int | None = None) -> AsyncIterator[list[RawJob]]:
-        del after
+    async def iter_pages(self, max_pages: int | None = None) -> AsyncIterator[list[RawJob]]:
         if max_pages is not None and max_pages < 1:
             return
         base = settings.FRESHERSVOICE_BASE_URL.rstrip("/")
@@ -71,8 +70,11 @@ class FreshersVoiceClient:
         articles: dict[str, tuple[datetime, str] | None] = {}
         headers = {"User-Agent": "Mozilla/5.0 (compatible; personal-job-alerts/1.0)"}
         async with httpx.AsyncClient(timeout=settings.JOBS_TIMEOUT_SECONDS, headers=headers, follow_redirects=True) as client:
-            cities = CITIES[:max_pages] if max_pages is not None else CITIES
-            for index, city in enumerate(cities):
+            cities = list(settings.TARGET_CITIES)
+            if max_pages is not None:
+                cities = cities[:max_pages]
+            async for page_number in iter_page_numbers(len(cities), available=len(cities)):
+                city = cities[page_number - 1]
                 try:
                     response = await client.get(f"{base}/jobs-in-{city}")
                     response.raise_for_status()
@@ -90,7 +92,6 @@ class FreshersVoiceClient:
                     source_id = int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big") % (2**63 - 1)
                     if source_id in seen:
                         continue
-                    seen.add(source_id)
                     if url not in articles:
                         try:
                             article = await client.get(url)
@@ -99,7 +100,7 @@ class FreshersVoiceClient:
                             published = soup.select_one('meta[property="article:published_time"]')
                             body = soup.select_one(".entry-content")
                             if not published or not body:
-                                articles[url] = None
+                                continue
                             else:
                                 timestamp = datetime.fromisoformat(published["content"].replace("Z", "+00:00"))
                                 if timestamp.tzinfo is None:
@@ -116,7 +117,7 @@ class FreshersVoiceClient:
                                 articles[url] = (timestamp, text)
                         except (httpx.HTTPError, ValueError, KeyError) as exc:
                             logger.warning("Skipping FreshersVoice article %s: %s", url, exc)
-                            articles[url] = None
+                            continue
                     article_data = articles[url]
                     if article_data is None:
                         continue
@@ -127,7 +128,6 @@ class FreshersVoiceClient:
                     title = f"{company} - {role} - {city.title()}"
                     text = f"Company: {company}\nRole: {role}\nLocation: {city.title()}\nLast date: {actual_deadline}\n\n{body}"
                     jobs.append(RawJob(id=source_id, source=self.source, title=title, link=url, posted_at=posted_at.astimezone(timezone.utc), text=text))
+                    seen.add(source_id)
                 if jobs:
                     yield jobs
-                if index < len(cities) - 1 and settings.JOBS_PAGE_DELAY_SECONDS > 0:
-                    await asyncio.sleep(settings.JOBS_PAGE_DELAY_SECONDS)

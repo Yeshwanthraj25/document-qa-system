@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from fastapi import Request
 from src.models.dto.response_model import APIResponse
-from src.settings import settings
 from src.client.ai_model_invoke import REFUSAL
 
 def build_response(request: Request, code: int, message: str,data=None, errors=None) -> APIResponse:

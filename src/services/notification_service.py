@@ -8,6 +8,7 @@ from src.models.dto.response_model import NotificationSummary
 from src.repository.job_post_repository import JobPostRepository
 from src.utils.exceptions.custom_exceptions import NotificationError
 from src.utils.exceptions.error_codes import ErrorCode
+from src.utils.job_fingerprint import application_fingerprint
 
 logger = logging.getLogger(__name__)
 
@@ -71,11 +72,20 @@ async def send_pending_job_alerts(session: AsyncSession) -> NotificationSummary:
     client = TelegramBotClient()
 
     sent = 0
+    sent_fingerprints: set[str] = set()
     for job in pending:
+        fingerprint = getattr(job, "application_fingerprint", None) or application_fingerprint(job.extraction)
+        if fingerprint and (
+            fingerprint in sent_fingerprints or await repository.has_notified_application(fingerprint)
+        ):
+            await repository.suppress_notification(job.source_id, job.source)
+            continue
         try:
             await client.send_message(_format_job_alert(job))
             await repository.mark_notified(job.source_id, job.source)
             sent += 1
+            if fingerprint:
+                sent_fingerprints.add(fingerprint)
         except NotificationError as exc:
             logger.error("Telegram alert failed for job %s: %s", job.source_id, exc)
             raise NotificationError(

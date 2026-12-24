@@ -46,6 +46,42 @@ def test_alert_labels_and_filters_social_links():
 
 
 @pytest.mark.asyncio
+async def test_duplicate_application_is_not_sent_twice(monkeypatch):
+    jobs = [make_job(10), make_job(11)]
+    jobs[1].source = "freshersvoice"
+    for job in jobs:
+        job.extraction["apply_link"] = "https://example.com/jobs/123"
+    sent, suppressed, marked = [], [], []
+
+    class FakeRepository:
+        def __init__(self, session):
+            pass
+
+        async def list_pending_notification(self):
+            return jobs
+
+        async def has_notified_application(self, fingerprint):
+            return False
+
+        async def mark_notified(self, source_id, source):
+            marked.append((source, source_id))
+
+        async def suppress_notification(self, source_id, source):
+            suppressed.append((source, source_id))
+
+    class FakeClient:
+        async def send_message(self, message):
+            sent.append(message)
+
+    monkeypatch.setattr(notification_service, "JobPostRepository", FakeRepository)
+    monkeypatch.setattr(notification_service, "TelegramBotClient", FakeClient)
+    result = await notification_service.send_pending_job_alerts(object())
+    assert result.sent == len(sent) == 1
+    assert marked == [("jobviareferral", 10)]
+    assert suppressed == [("freshersvoice", 11)]
+
+
+@pytest.mark.asyncio
 async def test_pending_alerts_are_marked_only_after_send(monkeypatch):
     jobs = [make_job(10), make_job(11)]
     sent_messages = []

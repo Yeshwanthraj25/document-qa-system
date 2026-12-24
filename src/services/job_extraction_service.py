@@ -4,24 +4,10 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.client.ai_model_invoke import complete
-from src.models.dto.response_model import (
-    JobExtraction,
-    JobPostData,
-    JobPostListData,
-    Pagination,
-)
+from src.models.dto.response_model import JobExtraction, JobPostData, JobPostListData, Pagination
 from src.repository.job_post_repository import JobPostRepository
-from src.repository.schema.schema import JobPostStatus
-from src.utils.prompts.job_extraction_prompt import (
-    JOB_EXTRACTION_SYSTEM_PROMPT,
-    build_extraction_user_prompt,
-)
-from src.utils.exceptions.custom_exceptions import (
-    AppError,
-    ExtractionError,
-    JobPostNotFoundError,
-    ServiceError,
-)
+from src.utils.prompts.job_extraction_prompt import JOB_EXTRACTION_SYSTEM_PROMPT, build_extraction_user_prompt
+from src.utils.exceptions.custom_exceptions import AppError, ExtractionError, JobPostNotFoundError, ServiceError
 from src.utils.exceptions.error_codes import ErrorCode
 from src.utils.json_parser import parse_extraction_json
 
@@ -68,7 +54,7 @@ async def extract_job(title: str, text: str) -> JobExtraction:
 
 async def list_job_posts(
     session: AsyncSession,
-    status: JobPostStatus | None,
+    status: str | None,
     limit: int,
     offset: int,
 ) -> JobPostListData:

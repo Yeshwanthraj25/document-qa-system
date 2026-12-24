@@ -51,7 +51,6 @@ JSON:
 
 
 def build_extraction_user_prompt(title: str, text: str) -> str:
-    """Build the extraction request; the supplied post is untrusted source text."""
     return f"""<field_rules>
 company:
 - Copy the company name stated in the post; use null if it is not stated.

@@ -22,11 +22,13 @@ class Settings(BaseSettings):
     FRESHEROFFCAMPUS_BASE_URL: str = "https://www.fresheroffcampus.com"
     FRESHERSVOICE_BASE_URL: str = "https://www.freshersvoice.com"
     FINDMYJOBSS_BASE_URL: str = "https://findmyjobss.com"
+    ENABLED_JOB_SOURCES: list[str] = ["jobviareferral", "fresheroffcampus", "freshersvoice", "findmyjobss"]
     JOBS_CATEGORY_ID: int = 4
     JOBS_PER_PAGE: int = 20
     JOBS_MAX_PAGES: int = 10
     JOBS_PAGE_DELAY_SECONDS: float = 2.0
     JOBS_TIMEOUT_SECONDS: int = 20
+    JOBS_LLM_CONCURRENCY: int = 3
     JOBS_MAX_TEXT_CHARS: int = 4000
     MAX_ALLOWED_MIN_EXPERIENCE: int = 1
     TARGET_CITIES: dict[str, list[str]] = {
@@ -42,6 +44,23 @@ class Settings(BaseSettings):
    
     
     model_config = ConfigDict(env_file=".env")  
+
+    def get_job_sources(self):
+        from src.client.findmyjobss_client import FindMyJobssClient
+        from src.client.fresheroffcampus_client import FresherOffCampusClient
+        from src.client.freshersvoice_client import FreshersVoiceClient
+        from src.client.jobviareferral_client import JobViaReferralClient
+
+        sources = {
+            "jobviareferral": JobViaReferralClient,
+            "fresheroffcampus": FresherOffCampusClient,
+            "freshersvoice": FreshersVoiceClient,
+            "findmyjobss": FindMyJobssClient,
+        }
+        unknown = set(self.ENABLED_JOB_SOURCES) - sources.keys()
+        if unknown:
+            raise ValueError(f"Unknown job sources: {', '.join(sorted(unknown))}")
+        return [sources[name]() for name in dict.fromkeys(self.ENABLED_JOB_SOURCES)]
 
 settings = Settings()
 

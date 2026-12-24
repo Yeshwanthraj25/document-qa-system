@@ -139,7 +139,6 @@ async def complete(
     max_tokens: int = 600,
     temperature: float | None = None,
 ) -> str:
-    """Run a caller-provided system and user prompt through Cloudflare Workers AI."""
     return await _complete_messages(
         [
             {"role": "system", "content": system},

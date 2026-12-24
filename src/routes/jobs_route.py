@@ -1,15 +1,11 @@
+from typing import Literal
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.dto.input_dto import JobExtractionRequest
 from src.models.dto.response_model import APIResponse
 from src.repository.database import get_db
-from src.repository.schema.schema import JobPostStatus
-from src.services.job_extraction_service import (
-    extract_job,
-    get_job_post,
-    list_job_posts,
-)
+from src.services.job_extraction_service import extract_job,get_job_post,list_job_posts
 from src.services.job_scrape_service import scrape_jobs
 from src.services.notification_service import send_pending_job_alerts
 from src.utils.error_handler import handle_errors
@@ -68,7 +64,7 @@ async def extract_job_route(
 @handle_errors
 async def list_job_posts_route(
     request: Request,
-    status: JobPostStatus | None = Query(default=None),
+    status: Literal["new", "rejected_title", "extraction_failed", "rejected_rules", "matched"] | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     session: AsyncSession = Depends(get_db),

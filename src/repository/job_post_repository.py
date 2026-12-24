@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.dto.input_dto import RawJob
 from src.models.dto.response_model import JobExtraction, RuleDecision
-from src.repository.schema.schema import JobPost, JobPostStatus
+from src.repository.schema.schema import JobPost
+from src.utils.job_fingerprint import application_fingerprint
 from src.utils.exceptions.custom_exceptions import RepositoryError
 from src.utils.exceptions.error_codes import ErrorCode
 
@@ -63,15 +64,17 @@ class JobPostRepository:
     async def save_result(
         self,
         source_id: int,
-        status: JobPostStatus,
+        status: str,
         extraction: JobExtraction | None = None,
         decision: RuleDecision | None = None,
-        source: str = "jobviareferral",
+        *,
+        source: str,
     ) -> None:
         """Save the status and supplied payloads; omitted payloads remain unchanged."""
-        values = {"status": status.value}
+        values = {"status": status}
         if extraction is not None:
             values["extraction"] = extraction.model_dump(mode="json")
+            values["application_fingerprint"] = application_fingerprint(values["extraction"])
         if decision is not None:
             values["decision"] = decision.model_dump(mode="json")
         statement = update(JobPost).where(JobPost.source == source, JobPost.source_id == source_id).values(**values)
@@ -92,8 +95,9 @@ class JobPostRepository:
         statement = (
             select(JobPost)
             .where(
-                JobPost.status == JobPostStatus.MATCHED.value,
+                JobPost.status == 'matched',
                 JobPost.notified_at.is_(None),
+                JobPost.notification_suppressed_at.is_(None),
             )
             .order_by(JobPost.posted_at.asc(), JobPost.source_id.asc())
         )
@@ -107,7 +111,7 @@ class JobPostRepository:
 
     async def list_by_statuses(
         self,
-        statuses: list[JobPostStatus],
+        statuses: list[str],
         limit: int = 100,
         since: datetime | None = None,
     ) -> list[JobPost]:
@@ -120,7 +124,7 @@ class JobPostRepository:
         statement = (
             select(JobPost)
             .where(
-                JobPost.status.in_([status.value for status in statuses]),
+                JobPost.status.in_([status for status in statuses]),
                 JobPost.scraped_at >= since,
             )
             .order_by(
@@ -170,13 +174,38 @@ class JobPostRepository:
             await self.session.rollback()
             raise RepositoryError(ErrorCode.DATABASE_ERROR, "Failed to mark job as notified") from exc
 
+    async def has_notified_application(self, fingerprint: str) -> bool:
+        statement = select(JobPost.source_id).where(
+            JobPost.application_fingerprint == fingerprint,
+            JobPost.notified_at.is_not(None),
+        ).limit(1)
+        try:
+            return (await self.session.execute(statement)).first() is not None
+        except SQLAlchemyError as exc:
+            await self.session.rollback()
+            raise RepositoryError(ErrorCode.DATABASE_ERROR, "Failed to check application notifications") from exc
+
+    async def suppress_notification(self, source_id: int, source: str) -> None:
+        statement = update(JobPost).where(
+            JobPost.source == source,
+            JobPost.source_id == source_id,
+            JobPost.notified_at.is_(None),
+            JobPost.notification_suppressed_at.is_(None),
+        ).values(notification_suppressed_at=func.now())
+        try:
+            await self.session.execute(statement)
+            await self.session.commit()
+        except SQLAlchemyError as exc:
+            await self.session.rollback()
+            raise RepositoryError(ErrorCode.DATABASE_ERROR, "Failed to suppress duplicate notification") from exc
+
     async def list_jobs(
         self,
-        status: JobPostStatus | None = None,
+        status: str | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> tuple[list[JobPost], int]:
-        conditions = [JobPost.status == status.value] if status is not None else []
+        conditions = [JobPost.status == status] if status is not None else []
         statement = (
             select(JobPost)
             .where(*conditions)

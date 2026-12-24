@@ -13,10 +13,16 @@ def test_parse_listing_metadata_only():
       <span itemprop="datePublished">December 20, 2026</span>
     </article>
     """
-    jobs = parse_listings(html, "https://findmyjobss.com")
+    jobs, has_next_page = parse_listings(html, "https://findmyjobss.com")
+    assert not has_next_page
     assert len(jobs) == 1
     assert jobs[0].id == 123
     assert jobs[0].source == "findmyjobss"
     assert jobs[0].link == "https://findmyjobss.com/example/"
     assert jobs[0].text == jobs[0].title == "Python Developer | Chennai"
     assert jobs[0].posted_at.isoformat() == "2026-12-19T18:30:00+00:00"
+
+
+def test_next_page_detected():
+    _, has_next_page = parse_listings('<a class="next page-numbers" href="/page/2/">Next</a>', "https://findmyjobss.com")
+    assert has_next_page

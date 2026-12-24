@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
 
 from src.models.dto.input_dto import RawJob
 from src.models.dto.response_model import JobExtraction
-from src.repository.schema.schema import JobPostStatus
 from src.services import job_scrape_service
 
 
@@ -34,7 +35,7 @@ async def test_scrape_processes_only_stage1_passes_and_stops_at_existing_id(monk
             pass
 
         async def list_by_statuses(self, statuses, limit):
-            assert statuses == [JobPostStatus.NEW, JobPostStatus.EXTRACTION_FAILED]
+            assert statuses == ['new', 'extraction_failed']
             assert limit == 100
             return []
 
@@ -49,8 +50,7 @@ async def test_scrape_processes_only_stage1_passes_and_stops_at_existing_id(monk
             saved_results.append((source_id, status, extraction, decision))
 
     class FakeClient:
-        async def iter_pages(self, after=None, max_pages=None):
-            assert after is None
+        async def iter_pages(self, max_pages=None):
             assert max_pages == 2
             fetched_pages.append(1)
             yield [first, wrong_city, already_seen]
@@ -67,25 +67,22 @@ async def test_scrape_processes_only_stage1_passes_and_stops_at_existing_id(monk
         )
 
     monkeypatch.setattr(job_scrape_service, "JobPostRepository", FakeRepository)
-    monkeypatch.setattr(job_scrape_service, "JobSourceClient", FakeClient)
-    class EmptySource:
-        async def iter_pages(self, **kwargs):
-            if False:
-                yield []
+    @asynccontextmanager
+    async def session_factory():
+        yield object()
 
-    monkeypatch.setattr(job_scrape_service, "FresherOffCampusClient", EmptySource)
-    monkeypatch.setattr(job_scrape_service, "FreshersVoiceClient", EmptySource)
-    monkeypatch.setattr(job_scrape_service, "FindMyJobssClient", EmptySource)
+    monkeypatch.setattr(job_scrape_service, "async_sessionmaker", lambda **kwargs: session_factory)
+    monkeypatch.setattr(type(job_scrape_service.settings), "get_job_sources", lambda self: [FakeClient()])
     monkeypatch.setattr(job_scrape_service, "extract_job", fake_extract)
 
-    result = await job_scrape_service.scrape_jobs(object(), max_pages=2)
+    result = await job_scrape_service.scrape_jobs(SimpleNamespace(bind=object()), max_pages=2)
 
     assert inserted_batches == [[101, 102]]
     assert llm_titles == [first.title]
     assert fetched_pages == [1]
     assert [(source_id, status) for source_id, status, _, _ in saved_results] == [
-        (101, JobPostStatus.MATCHED),
-        (102, JobPostStatus.REJECTED_TITLE),
+        (101, 'matched'),
+        (102, 'rejected_title'),
     ]
     assert result.pages_fetched == 1
     assert result.posts_seen == 3

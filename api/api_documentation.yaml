@@ -14,8 +14,6 @@ info:
 servers:
   - url: http://localhost:8000
     description: Local development server
-  - url: https://api.rag-job-assistant.com
-    description: Production server
 
 tags:
   - name: Health
@@ -33,7 +31,7 @@ paths:
       tags:
         - Jobs
       summary: Scrape and process job posts
-      description: Fetch job posts, retry recent unfinished posts, apply the title filter, extract passing posts, and save their results.
+      description: Fetch job posts from configured sources, retry recent unfinished posts, filter and extract candidates, and save results. Listings are deduplicated by source and source ID.
       operationId: scrape_jobs
       parameters:
         - name: max_pages
@@ -90,13 +88,23 @@ paths:
     post:
       tags:
         - Jobs
-        summary: Send Telegram alerts for pending matched jobs
+      summary: Send Telegram alerts for pending matched jobs
+      description: Suppress repeat alerts when a specific application URL matches an already notified listing. Source listings remain stored. Jobs without a recognized application URL may still generate separate alerts.
       operationId: notify_pending_jobs
       responses:
         '200':
           description: Pending job alert count
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NotificationSummary'
         '502':
-            description: Telegram delivery failed
+          description: Telegram delivery failed
 
   /api/v1/jobs/extract:
     post:
@@ -123,6 +131,15 @@ paths:
       responses:
         '200':
           description: Structured job extraction
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/JobExtraction'
         '502':
           description: Extraction failed
 
@@ -157,6 +174,15 @@ paths:
       responses:
         '200':
           description: Paginated stored jobs
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/JobPostListData'
 
   /api/v1/jobs/{source_id}:
     get:
@@ -170,9 +196,28 @@ paths:
           required: true
           schema:
             type: integer
+            format: int64
+        - name: source
+          in: query
+          required: false
+          description: Source website identifier. The source and source ID together identify a listing.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+            default: jobviareferral
       responses:
         '200':
           description: Stored job post
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/JobPostData'
         '404':
           description: Job post not found
 
@@ -479,6 +524,96 @@ paths:
 
 components:
   schemas:
+    JobExtraction:
+      type: object
+      properties:
+        company: {type: string, nullable: true}
+        role_title: {type: string, nullable: true}
+        job_type:
+          type: string
+          enum: [full_time, internship, both, unknown]
+          default: unknown
+        locations:
+          type: array
+          items: {type: string}
+        min_experience_years: {type: number, nullable: true}
+        max_experience_years: {type: number, nullable: true}
+        eligible_batches:
+          type: array
+          items: {type: integer}
+        apply_link: {type: string, nullable: true}
+        apply_links:
+          type: array
+          items: {type: string}
+        apply_emails:
+          type: array
+          items: {type: string}
+        application_note: {type: string, nullable: true}
+        summary: {type: string}
+
+    RuleDecision:
+      type: object
+      properties:
+        passed: {type: boolean}
+        reasons:
+          type: array
+          items: {type: string}
+        flags:
+          type: array
+          items: {type: string}
+
+    JobPostData:
+      type: object
+      description: A stored source listing. The source and source ID identify it together.
+      properties:
+        source: {type: string, example: fresheroffcampus}
+        source_id: {type: integer, format: int64}
+        title: {type: string}
+        link: {type: string}
+        posted_at: {type: string, format: date-time}
+        text: {type: string}
+        scraped_at: {type: string, format: date-time}
+        extraction:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/JobExtraction'
+        decision:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/RuleDecision'
+        status:
+          type: string
+          enum: [new, rejected_title, extraction_failed, rejected_rules, matched]
+        notified_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Time the Telegram alert was sent, when available.
+
+    JobPostListData:
+      type: object
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobPostData'
+        pagination:
+          type: object
+          properties:
+            total_count: {type: integer}
+            skip: {type: integer}
+            limit: {type: integer}
+
+    NotificationSummary:
+      type: object
+      properties:
+        pending:
+          type: integer
+          description: Number of pending listings examined before sending, including any suppressed duplicates.
+        sent:
+          type: integer
+          description: Number of alerts successfully sent.
+
     # Base Response Schema
     SuccessResponse:
       type: object

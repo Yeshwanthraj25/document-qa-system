@@ -1,24 +1,8 @@
-import re
-
 from src.models.dto.response_model import JobExtraction, RuleDecision
-from src.utils.job_filter import TARGET_CITIES 
-from src.utils.experience import experience_ok
+from src.utils.job_filter import experience_ok, mentions_target_city
 from src.settings import settings
 
 _NON_SPECIFIC = ("remote", "work from home", "wfh", "pan india", "multiple", "anywhere", "hybrid")
-
-
-def _mentions_target_city(location: str, target_cities: list[str]) -> bool:
-    """True if the location text contains any alias of any target city.
-
-    Works on whole strings like "Chennai (Remote)" or "Hyderabad / Pune",
-    because it searches inside the text instead of comparing it for equality.
-    """
-    for city in target_cities:
-        for alias in TARGET_CITIES.get(city, [city]):
-            if re.search(rf"\b{re.escape(alias)}\b", location, re.IGNORECASE):
-                return True
-    return False
 
 
 def _is_non_specific(location: str) -> bool:
@@ -32,7 +16,7 @@ def _check_location(locations: list[str], target_cities: list[str], flags: list[
     if not cleaned:
         flags.append("location_unverified")
         return None
-    if any(_mentions_target_city(loc, target_cities) for loc in cleaned):
+    if any(mentions_target_city(loc, target_cities) for loc in cleaned):
         return None
     if any(_is_non_specific(loc) for loc in cleaned):
         flags.append("location_unverified")

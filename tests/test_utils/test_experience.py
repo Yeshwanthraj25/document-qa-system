@@ -1,6 +1,6 @@
 import pytest
 
-from src.utils.experience import experience_ok, parse_min_experience
+from src.utils.job_filter import experience_ok, parse_min_experience
 
 @pytest.mark.parametrize("text, expected", [
     ("0–2 Years", 0),
