@@ -6,7 +6,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from src.repository.database import engine
 from src.routes.document import router as documents_router 
-from src.routes.document import router as health_router
 from src.utils.error_handler import build_error_response
 from src.utils.exceptions.custom_exceptions import AppError
 from src.utils.helper import build_response
@@ -27,7 +26,6 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Document Question Answering API", version="1.0.0", lifespan=lifespan)
 
 app.include_router(documents_router)
-app.include_router(health_router)
 app.include_router(chat_router)
 app.include_router(jobs_router)
 
